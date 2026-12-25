@@ -35,12 +35,22 @@ customElements.define("nz-bell", class extends HTMLElement {
     this.load().then(() => {
       if (!this.isConnected || this.hidden) return
       if (!this.state.live) { this.timer = setInterval(this.look, 60000); return }
-      this.source = new EventSource(this.state.live + "?topic=user:me")
-      this.source.addEventListener("notify", async () => { await this.load(); this.ring() })
-      this.source.addEventListener("ready", () => this.load())
+      this.listen()
+      addEventListener("pagehide", this.leave)
+      addEventListener("pageshow", this.back)
     })
   }
+  // A page that the browser keeps for "Back" must not hold one of its 6 connections.
+  leave = () => this.source?.close()
+  back = (e) => { if (e.persisted) this.listen() }
+  listen() {
+    this.source = new EventSource(this.state.live + "?topic=user:me")
+    this.source.addEventListener("notify", async () => { await this.load(); this.ring() })
+    this.source.addEventListener("ready", () => this.load())
+  }
   disconnectedCallback() {
+    removeEventListener("pagehide", this.leave)
+    removeEventListener("pageshow", this.back)
     this.source?.close()
     clearInterval(this.timer)
     document.removeEventListener("click", this.outside)
