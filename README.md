@@ -76,6 +76,14 @@ jobs.Every("clean news", 24*time.Hour, func(ctx context.Context) error { _, err 
 authapi.Config{OnDelete: func(ctx context.Context, user authapi.User) error { return notify.Forget(ctx, "user:"+user.ID) }}
 ```
 
+## Theme
+
+Colors, font, gap, corners, borders and shadows come from [theme-ui](https://github.com/SORNISITH/theme-ui). Without it: the default look, light or dark.
+
+```go
+themeui.New(themeui.Config{Router: router, Theme: themeui.Nord}).Init() // all UI modules
+```
+
 ## API
 
 - `notifyapi.New(config Config) *Module`, `(m *Module) Init() error`, `Close()`, `ConfigFromEnv() Config`
