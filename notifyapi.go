@@ -25,6 +25,7 @@ import (
 
 	authapi "github.com/SORNISITH/auth-api"
 	dbtable "github.com/SORNISITH/db-table"
+	telegramapi "github.com/SORNISITH/telegram-api"
 	"github.com/gin-gonic/gin"
 )
 
@@ -67,6 +68,7 @@ type Config struct {
 	Prefix      string                                             // "/api/notify" (default)
 	URL         string                                             // "https://app.example.com", for links in Telegram
 	Token       string                                             // from @BotFather; "" -> no Telegram
+	Bot         *telegramapi.Module                                // one bot for this and phone-api, instead of Token
 	API         string                                             // "https://api.telegram.org" (default)
 	Live        func(topic, event string, value any) error         // live.Publish, or nil -> the bell looks every minute
 	LivePath    string                                             // "/api/live" (default), with Live
@@ -84,8 +86,7 @@ type Module struct {
 	wake    chan struct{}
 	stop    context.CancelFunc
 	busy    sync.WaitGroup
-	mu      sync.Mutex
-	bot     string // name of the bot, from Telegram
+	own     bool // made from Token, Close ends it
 }
 
 // ConfigFromEnv [Public]: reads TELEGRAM_TOKEN and PUBLIC_URL.
@@ -123,7 +124,7 @@ func (m *Module) Init() error {
 	if c.DB == nil || c.Router != nil && c.Auth == nil {
 		return errors.New("notify-api: DB is required, and Auth with Router")
 	}
-	if u, err := url.Parse(c.URL); c.Token != "" && (err != nil || u.Host == "") {
+	if u, err := url.Parse(c.URL); (c.Token != "" || c.Bot != nil) && (err != nil || u.Host == "") {
 		return errors.New(`notify-api: URL must be the address of your app with Telegram, "https://app.example.com"`)
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
@@ -134,10 +135,16 @@ func (m *Module) Init() error {
 	if c.Router != nil {
 		m.mount()
 	}
-	if c.Token != "" {
+	if c.Token != "" && c.Bot == nil {
+		m.own, m.config.Bot = true, telegramapi.New(telegramapi.Config{Token: c.Token, API: c.API, DB: c.DB, Dialect: c.Dialect, Table: c.TablePrefix + "turn", Logger: c.Logger})
+		if err := m.config.Bot.Init(); err != nil {
+			return err
+		}
+	}
+	if m.config.Bot != nil {
 		run, stop := context.WithCancel(context.Background())
 		m.stop = stop
-		m.busy.Go(func() { m.listen(run) })
+		m.config.Bot.On(m.receive)
 		m.busy.Go(func() { m.deliver(run) })
 	}
 	return nil
@@ -148,6 +155,9 @@ func (m *Module) Close() {
 	if m.stop != nil {
 		m.stop()
 		m.busy.Wait()
+		if m.own {
+			m.config.Bot.Close()
+		}
 	}
 }
 
@@ -176,7 +186,7 @@ func (m *Module) Send(ctx context.Context, to string, n Note) error {
 				return err
 			}
 		}
-		if m.config.Token == "" {
+		if m.config.Bot == nil {
 			return nil
 		}
 		for _, c := range chats {
@@ -197,7 +207,7 @@ func (m *Module) Send(ctx context.Context, to string, n Note) error {
 			m.config.Logger.Warn("notify-api: live", "error", err)
 		}
 	}
-	if m.config.Email != nil && (len(chats) == 0 || m.config.Token == "") {
+	if m.config.Email != nil && (len(chats) == 0 || m.config.Bot == nil) {
 		return m.config.Email(ctx, to, n)
 	}
 	return nil

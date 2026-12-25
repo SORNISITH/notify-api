@@ -1,43 +1,28 @@
 package notifyapi
 
 import (
-	"bytes"
 	"context"
 	"crypto/rand"
-	"encoding/json"
 	"errors"
-	"fmt"
-	"io"
 	"net/http"
 	"strings"
 	"time"
+
+	telegramapi "github.com/SORNISITH/telegram-api"
 )
 
-// ErrNoTelegram [Public]: Token is not set.
-var ErrNoTelegram = errors.New("notify-api: Telegram is off, set Token")
-
-// client [Private]: Telegram keeps a question for new messages open for 50 seconds.
-var client = &http.Client{Timeout: 70 * time.Second}
-
-// refusal [Private]: an error answer of Telegram.
-type refusal struct {
-	Code  int
-	Text  string
-	After int // seconds to wait
-}
-
-// Error [Private]: returns the message.
-func (r *refusal) Error() string { return fmt.Sprintf("telegram %d: %s", r.Code, r.Text) }
+// ErrNoTelegram [Public]: no Token and no Bot.
+var ErrNoTelegram = errors.New("notify-api: Telegram is off, set Token or Bot")
 
 // TelegramLink [Public]: returns a link; who opens it and presses Start gets the messages of the topic.
 func (m *Module) TelegramLink(ctx context.Context, to string) (string, error) {
-	if m.config.Token == "" {
+	if m.config.Bot == nil {
 		return "", ErrNoTelegram
 	}
 	if to == "" || len(to) > 191 {
 		return "", errors.New("notify-api: the topic is required")
 	}
-	bot, err := m.botName(ctx)
+	bot, err := m.config.Bot.Name(ctx)
 	if err != nil {
 		return "", err
 	}
@@ -66,130 +51,34 @@ func (m *Module) Disconnect(ctx context.Context, to string) error {
 	return err
 }
 
-// botName [Private]: asks Telegram once for the name of the bot.
-func (m *Module) botName(ctx context.Context) (string, error) {
-	m.mu.Lock()
-	defer m.mu.Unlock()
-	if m.bot != "" {
-		return m.bot, nil
-	}
-	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
-	defer cancel()
-	var me struct {
-		Name string `json:"username"`
-	}
-	if err := m.telegram(ctx, "getMe", nil, &me); err != nil {
-		return "", err
-	}
-	m.bot = me.Name
-	return m.bot, nil
-}
-
-// telegram [Private]: calls a method of the Telegram Bot API.
-func (m *Module) telegram(ctx context.Context, method string, in, out any) error {
-	body, err := json.Marshal(in)
-	if err != nil {
-		return err
-	}
-	request, err := http.NewRequestWithContext(ctx, http.MethodPost, m.config.API+"/bot"+m.config.Token+"/"+method, bytes.NewReader(body))
-	if err != nil {
-		return errors.New("telegram: wrong Token or API")
-	}
-	request.Header.Set("Content-Type", "application/json")
-	response, err := client.Do(request)
-	if err != nil {
-		// The address holds the token: never show it.
-		return errors.New(strings.ReplaceAll(err.Error(), m.config.Token, "TOKEN"))
-	}
-	defer response.Body.Close()
-	var answer struct {
-		OK     bool            `json:"ok"`
-		Code   int             `json:"error_code"`
-		Text   string          `json:"description"`
-		Result json.RawMessage `json:"result"`
-		More   struct {
-			After int `json:"retry_after"`
-		} `json:"parameters"`
-	}
-	if err := json.NewDecoder(io.LimitReader(response.Body, 8<<20)).Decode(&answer); err != nil {
-		return fmt.Errorf("telegram %d: %w", response.StatusCode, err)
-	}
-	if !answer.OK {
-		return &refusal{answer.Code, answer.Text, answer.More.After}
-	}
-	if out == nil {
-		return nil
-	}
-	return json.Unmarshal(answer.Result, out)
-}
-
-// sleep [Private]: waits, or returns false when the module closes.
-func sleep(ctx context.Context, d time.Duration) bool {
-	select {
-	case <-ctx.Done():
-		return false
-	case <-time.After(d):
-		return true
-	}
-}
-
-// listen [Private]: reads what people write to the bot.
-// shortcut: Telegram allows one process per bot, use one bot and one process, or a webhook for more.
-func (m *Module) listen(ctx context.Context) {
-	next := int64(0)
-	for ctx.Err() == nil {
-		var updates []struct {
-			ID      int64 `json:"update_id"`
-			Message struct {
-				Text string `json:"text"`
-				Chat struct {
-					ID int64 `json:"id"`
-				} `json:"chat"`
-			} `json:"message"`
-		}
-		err := m.telegram(ctx, "getUpdates", map[string]any{"offset": next, "timeout": 50, "allowed_updates": []string{"message"}}, &updates)
-		for _, u := range updates {
-			if u.Message.Chat.ID != 0 {
-				if err = m.receive(ctx, u.Message.Chat.ID, strings.TrimSpace(u.Message.Text)); err != nil {
-					break // the same message comes again
-				}
-			}
-			next = u.ID + 1
-		}
-		if err != nil && ctx.Err() == nil {
-			m.config.Logger.Warn("notify-api: Telegram", "error", err)
-			sleep(ctx, 15*time.Second)
-		}
-	}
-}
-
 // receive [Private]: connects a chat with /start CODE, and removes it with /stop.
-func (m *Module) receive(ctx context.Context, id int64, text string) error {
-	command, code, _ := strings.Cut(text, " ")
+func (m *Module) receive(ctx context.Context, in telegramapi.Message) (bool, error) {
+	id := in.Chat
+	command, code, _ := strings.Cut(in.Text, " ")
 	command, _, _ = strings.Cut(command, "@") // "/start@my_bot" in a group
 	answer := ""
 	switch {
-	case command == "/start" && code != "":
+	case command == "/start" && code != "" && !strings.Contains(code, "_"): // "login_..." belongs to phone-api
 		// A link works once.
 		n, err := m.chats.Exec(ctx, "UPDATE {t} SET chat = ? WHERE code = ? AND chat = 0", id, strings.TrimSpace(code))
 		if err != nil {
-			return err
+			return true, err
 		}
 		if answer = "This link is not valid any more. Open the page and press the button again."; n == 1 {
 			answer = "Done. You get the news here. Send /stop to end it."
 		}
 	case command == "/stop":
 		if _, err := m.chats.Exec(ctx, "DELETE FROM {t} WHERE chat = ?", id); err != nil {
-			return err
+			return true, err
 		}
 		answer = "Stopped."
 	default:
-		return nil
+		return false, nil
 	}
-	if err := m.telegram(ctx, "sendMessage", map[string]any{"chat_id": id, "text": answer}, nil); err != nil {
+	if err := m.config.Bot.Send(ctx, id, answer); err != nil {
 		m.config.Logger.Warn("notify-api: Telegram answer", "error", err)
 	}
-	return nil
+	return true, nil
 }
 
 // deliver [Private]: sends waiting messages.
@@ -225,11 +114,11 @@ func (m *Module) sendWaiting(ctx context.Context) (int, error) {
 		if n == 0 {
 			continue
 		}
-		err = m.telegram(ctx, "sendMessage", map[string]any{"chat_id": l.Chat, "text": l.Text}, nil)
+		err = m.config.Bot.Send(ctx, l.Chat, l.Text)
 		if ctx.Err() != nil {
 			return 0, ctx.Err()
 		}
-		var no *refusal
+		var no *telegramapi.Error
 		refused := errors.As(err, &no)
 		switch {
 		case refused && no.Code == http.StatusForbidden: // the person has blocked the bot

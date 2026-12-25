@@ -1,12 +1,10 @@
 package notifyapi
 
 import (
-	"bytes"
 	"context"
 	"database/sql"
 	"encoding/json"
 	"fmt"
-	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -226,14 +224,6 @@ func TestNotify(t *testing.T) {
 			t.Error("no bell")
 		}
 	})
-}
-
-func TestTokenIsSecret(t *testing.T) {
-	var log bytes.Buffer
-	m := New(Config{Token: "SECRET", API: "http://127.0.0.1:1", Logger: slog.New(slog.NewTextHandler(&log, nil))})
-	if err := m.telegram(t.Context(), "getMe", nil, nil); err == nil || strings.Contains(err.Error(), "SECRET") {
-		t.Error(err)
-	}
 }
 
 func eachDatabase(t *testing.T, test func(t *testing.T, db *sql.DB, dialect, table string)) {

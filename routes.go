@@ -51,7 +51,7 @@ func (m *Module) handleList(c *gin.Context) {
 		return
 	}
 	telegram, live := "off", ""
-	if m.config.Token != "" {
+	if m.config.Bot != nil {
 		telegram = "possible"
 		if connected {
 			telegram = "connected"

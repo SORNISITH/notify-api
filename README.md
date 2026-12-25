@@ -29,8 +29,9 @@ err = notify.Send(ctx, "user:"+user.ID, notifyapi.Note{Title: "Your order is rea
 | `DB` | `*sql.DB` | required |
 | `Router` | `gin.IRouter` | none = no routes |
 | `Auth` | `authapi.Authenticator` | required with `Router` |
-| `URL` | `string` | required with `Token`: address of your app |
+| `URL` | `string` | required with `Token` or `Bot`: address of your app |
 | `Token` | `string` | none = no Telegram; from [@BotFather](https://t.me/BotFather) |
+| `Bot` | `*telegramapi.Module` | none; instead of `Token`, the same bot as `phone-api` |
 | `Dialect` | `string` | `"sqlite"`, `"postgres"`, `"mysql"` |
 | `TablePrefix` | `string` | `"nz_notify_"` |
 | `Prefix` | `string` | `"/api/notify"` |
@@ -107,4 +108,4 @@ themeui.New(themeui.Config{Router: router, Theme: themeui.Nord}).Init() // all U
 
 - Only `"user:ID"` has a bell. Other topics go to Telegram and email.
 - A Telegram link works once. The person presses Start, and `/stop` ends it.
-- One process for one bot: Telegram gives new messages to one process only.
+- One bot for alerts and login: use `Bot` with [telegram-api](https://github.com/SORNISITH/telegram-api). Many servers: one of them listens.
