@@ -1,0 +1,3 @@
+[
+  {"method": "GET", "path": "/api/notify/bell.js", "label": "Bell", "description": "Script of the bell.", "expect_status": 200, "expect_body": "nz-bell"}
+]

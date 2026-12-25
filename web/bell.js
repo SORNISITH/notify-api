@@ -1,0 +1,97 @@
+// <nz-bell lang="en" label="News"></nz-bell>
+const API = new URL(".", import.meta.url).pathname.replace(/\/$/, "")
+const css = `
+:host{--ink:light-dark(#1d2430,#e8ebf0);--paper:light-dark(#fff,#20262f);--soft:light-dark(#5b6675,#a4aebc);--edge:light-dark(#cfd5dd,#3d4653);--ring:light-dark(#d4371c,#ff8a70);position:relative;display:inline-block;color:var(--ink);font:1rem/1.45 "Segoe UI",Ubuntu,Roboto,"Noto Sans Khmer",sans-serif}
+*{box-sizing:border-box}[hidden]{display:none!important}button{font:inherit;color:inherit;background:none;border:0;cursor:pointer;padding:0}:focus-visible{outline:.15rem solid;outline-offset:.15rem}
+#bell{position:relative;width:2.75rem;height:2.75rem;color:inherit;display:grid;place-items:center}#bell svg{width:1.6rem;height:1.6rem;transform-origin:50% 10%}
+#bell b{position:absolute;top:.1rem;left:55%;min-width:1.3rem;padding:0 .3rem;border-radius:1rem;background:var(--ring);color:light-dark(#fff,#2b0a02);font-size:.8rem;line-height:1.3rem;text-align:center;font-variant-numeric:tabular-nums}
+.ring svg{animation:ring .7s ease-in-out}@keyframes ring{20%{transform:rotate(16deg)}45%{transform:rotate(-13deg)}70%{transform:rotate(8deg)}}@media(prefers-reduced-motion:reduce){.ring svg{animation:none}}
+#list{position:absolute;right:0;top:calc(100% + .3rem);z-index:50;width:min(24rem,calc(100vw - 1.5rem));max-height:min(34rem,75vh);display:flex;flex-direction:column;background:var(--paper);border:1px solid var(--edge);border-radius:.3rem;box-shadow:0 .6rem 1.8rem rgb(15 25 40/.18)}
+header{display:flex;justify-content:space-between;align-items:baseline;padding:.8rem 1rem .5rem}header strong{font-size:1.2rem}header button,footer button{text-decoration:underline;text-underline-offset:.2em;color:var(--soft)}
+ul{list-style:none;margin:0;padding:0;overflow-y:auto}li{border-top:1px solid var(--edge)}li a{display:block;padding:.75rem 1rem .75rem 1.6rem;color:inherit;text-decoration:none;position:relative;overflow-wrap:anywhere}li a[href]:hover{background:color-mix(in srgb,var(--ink) 6%,transparent)}
+li strong{display:block;font-weight:500}li p{margin:0;color:var(--soft);white-space:pre-line}li time{font-size:.875rem;color:var(--soft)}li.new strong{font-weight:700}li.new a:before{content:"";position:absolute;left:.65rem;top:1.25rem;width:.5rem;height:.5rem;border-radius:50%;background:var(--ring)}
+.empty,footer{padding:.8rem 1rem;margin:0;color:var(--soft)}footer{border-top:1px solid var(--edge)}
+@media(max-width:30rem){#list{position:fixed;inset:auto .75rem .75rem;width:auto}}`
+
+customElements.define("nz-bell", class extends HTMLElement {
+  connectedCallback() {
+    if (this.shadowRoot) return
+    this.state = { notes: [], unread: 0, telegram: "off", live: "" }
+    const root = this.attachShadow({ mode: "open" })
+    root.innerHTML = `<style>${css}</style><button id="bell" aria-expanded="false" aria-controls="list"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="M12 3v1.5M5 17.5h14c-1.4-1.5-1.8-3.300-1.800-6.500a5.200 5.200 0 0 0-10.400 0c0 3.200-.4 5-1.800 6.500zM10 20.500h4"/></svg><b hidden></b></button>
+<section id="list" hidden><header><strong></strong><button id="all"></button></header><ul></ul><p class="empty"></p><footer><button id="telegram"></button><span></span></footer></section>`
+    this.$ = (q) => root.querySelector(q)
+    this.$("header strong").textContent = this.t("News")
+    this.$("#all").textContent = this.t("Mark all as read")
+    this.$("#bell").onclick = () => this.toggle(this.$("#list").hidden)
+    this.$("#all").onclick = () => this.read("")
+    this.$("#telegram").onclick = () => this.telegram()
+    this.outside = (e) => { if (!e.composedPath().includes(this)) this.toggle(false) }
+    this.onkeydown = (e) => { if (e.key == "Escape" && !this.$("#list").hidden) { this.toggle(false); this.$("#bell").focus() } }
+    document.addEventListener("click", this.outside)
+    this.look = () => { if (!document.hidden) this.load() }
+    document.addEventListener("visibilitychange", this.look)
+    this.hidden = true
+    this.load().then(() => {
+      if (!this.isConnected || this.hidden) return
+      if (!this.state.live) { this.timer = setInterval(this.look, 60000); return }
+      this.source = new EventSource(this.state.live + "?topic=user:me")
+      this.source.addEventListener("notify", async () => { await this.load(); this.ring() })
+      this.source.addEventListener("ready", () => this.load())
+    })
+  }
+  disconnectedCallback() {
+    this.source?.close()
+    clearInterval(this.timer)
+    document.removeEventListener("click", this.outside)
+    document.removeEventListener("visibilitychange", this.look)
+  }
+  // texts: <nz-bell texts='{"News": "ដំណឹង"}'>
+  t(text) { try { return JSON.parse(this.getAttribute("texts") || "{}")[text] || text } catch { return text } }
+  async api(method, path, body) {
+    const r = await fetch(API + path, { method, headers: { "Content-Type": "application/json", Accept: "application/json" }, body: body && JSON.stringify(body) })
+    if (!r.ok) throw Object.assign(new Error(), { status: r.status })
+    return r.status == 204 ? null : r.json()
+  }
+  async load() {
+    try { this.state = await this.api("GET", ""); this.hidden = false } catch (error) { if (error.status == 401) this.hidden = true; return }
+    this.show()
+  }
+  ring() { const b = this.$("#bell"); b.classList.remove("ring"); void b.offsetWidth; b.classList.add("ring") }
+  toggle(open) { this.$("#list").hidden = !open; this.$("#bell").setAttribute("aria-expanded", open) }
+  show() {
+    const { notes, unread, telegram } = this.state, lang = this.lang || undefined
+    this.$("#bell").setAttribute("aria-label", this.t("News") + (unread ? ", " + unread : ""))
+    this.$("#bell b").hidden = !unread
+    this.$("#bell b").textContent = unread > 49 ? "50+" : unread
+    this.$("#all").hidden = !unread
+    this.$(".empty").hidden = notes.length > 0
+    this.$(".empty").textContent = this.t("Nothing new.")
+    this.$("footer").hidden = telegram == "off"
+    this.$("footer span").textContent = ""
+    this.$("#telegram").textContent = this.t(telegram == "connected" ? "Stop Telegram" : "Get it on Telegram")
+    this.$("ul").replaceChildren(...notes.map((n) => {
+      const li = document.createElement("li"), a = document.createElement("a"), title = document.createElement("strong"), text = document.createElement("p"), time = document.createElement("time")
+      if (!n.read) li.className = "new"
+      if (n.link) a.href = n.link
+      title.textContent = n.title; text.textContent = n.text; text.hidden = !n.text
+      time.dateTime = new Date(n.created_at).toISOString()
+      time.textContent = new Date(n.created_at).toLocaleString(lang, { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })
+      a.append(title, text, time)
+      a.onclick = () => { if (!n.read) this.read(n.id) }
+      li.append(a)
+      return li
+    }))
+  }
+  async read(id) {
+    try { await fetch(API + "/read", { method: "POST", keepalive: true, headers: { "Content-Type": "application/json" }, body: JSON.stringify({ id }) }); await this.load() } catch { this.$("footer").hidden = false; this.$("footer span").textContent = this.t("No connection, try again.") }
+  }
+  async telegram() {
+    try {
+      if (this.state.telegram == "connected") { await this.api("DELETE", "/telegram"); return this.load() }
+      const tab = open("", "_blank")
+      try { const { link } = await this.api("POST", "/telegram"); if (tab) tab.location = link; else location.href = link } catch (error) { tab?.close(); throw error }
+      this.$("footer span").textContent = " " + this.t("Press Start in Telegram, then you get the news there.")
+    } catch { this.$("footer span").textContent = " " + this.t("No connection, try again.") }
+  }
+})
