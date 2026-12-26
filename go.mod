@@ -11,10 +11,10 @@ replace github.com/SORNISITH/db-connector => ../db-connector
 replace github.com/SORNISITH/db-table => ../db-table
 
 require (
-	github.com/SORNISITH/auth-api v0.4.1
+	github.com/SORNISITH/auth-api v0.5.0
 	github.com/SORNISITH/db-connector v0.2.0
-	github.com/SORNISITH/db-table v0.2.0
-	github.com/SORNISITH/telegram-api v0.1.0
+	github.com/SORNISITH/db-table v0.2.1
+	github.com/SORNISITH/telegram-api v0.1.1
 	github.com/gin-gonic/gin v1.12.0
 )
 
