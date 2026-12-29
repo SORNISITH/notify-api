@@ -2,14 +2,6 @@ module github.com/SORNISITH/notify-api
 
 go 1.27.5
 
-replace github.com/SORNISITH/auth-api => ../auth-api
-
-replace github.com/SORNISITH/auth-ui => ../auth-ui
-
-replace github.com/SORNISITH/db-connector => ../db-connector
-
-replace github.com/SORNISITH/db-table => ../db-table
-
 require (
 	github.com/SORNISITH/auth-api v0.7.0
 	github.com/SORNISITH/db-connector v0.2.0
@@ -77,5 +69,3 @@ require (
 	modernc.org/memory v1.12.1 // indirect
 	modernc.org/sqlite v1.64.0 // indirect
 )
-
-replace github.com/SORNISITH/telegram-api => ../telegram-api
