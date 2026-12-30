@@ -1,5 +1,7 @@
 # notify-api: Bell, Telegram and email
 
+**[Example](https://sornisith.github.io/example/notify-api)**
+
 One call sends a message to the bell on your page, to Telegram and to email. Customers without an account can get news on Telegram too. Messages for Telegram wait in the database and are tried again after an error. Works with SQLite, PostgreSQL and MySQL.
 
 ![Bell with messages](screenshot.png)
