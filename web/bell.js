@@ -1,12 +1,13 @@
 // <nz-bell lang="en" label="News"></nz-bell>
 const API = new URL(".", import.meta.url).pathname.replace(/\/$/, "")
+const TEXTS = {"km": {"News": "ដំណឹង", "Mark all as read": "សម្គាល់ថាបានអានទាំងអស់", "Nothing new.": "មិនមានអ្វីថ្មីទេ។", "Stop Telegram": "ឈប់ទទួលតាម Telegram", "Get it on Telegram": "ទទួលតាម Telegram", "No connection, try again.": "គ្មានអ៊ីនធឺណិត សូមព្យាយាមម្តងទៀត។", "Press Start in Telegram, then you get the news there.": "ចុច Start ក្នុង Telegram បន្ទាប់មកអ្នកនឹងទទួលដំណឹងនៅទីនោះ។"}, "vi": {"News": "Thông báo", "Mark all as read": "Đánh dấu đã đọc tất cả", "Nothing new.": "Không có gì mới.", "Stop Telegram": "Dừng Telegram", "Get it on Telegram": "Nhận qua Telegram", "No connection, try again.": "Không có kết nối, hãy thử lại.", "Press Start in Telegram, then you get the news there.": "Nhấn Start trong Telegram, sau đó bạn nhận thông báo ở đó."}, "zh": {"News": "通知", "Mark all as read": "全部标为已读", "Nothing new.": "没有新通知。", "Stop Telegram": "停止 Telegram 通知", "Get it on Telegram": "在 Telegram 上接收", "No connection, try again.": "没有网络连接，请重试。", "Press Start in Telegram, then you get the news there.": "在 Telegram 中点击 Start，之后即可在那里收到通知。"}}
 const css = `
 :host{--ink:var(--nz-text,light-dark(#222,#dfe3e8));--paper:var(--nz-panel,light-dark(#fff,#1c2025));--soft:var(--nz-muted,light-dark(#636363,#9ba4ae));--edge:var(--nz-line,light-dark(#c8c8c8,#3d444d));--ring:var(--nz-bad,light-dark(#c0392b,#ff8f82));position:relative;display:inline-block;color:var(--ink);font:1rem/1.45 var(--nz-font,Iosevka,"Iosevka Term",ui-monospace,Menlo,Consolas,"Noto Sans Khmer",monospace)}
 *{box-sizing:border-box}[hidden]{display:none!important}button{font:inherit;color:inherit;background:none;border:0;cursor:pointer;padding:0}:focus-visible{outline:.15rem solid;outline-offset:.15rem}
 #bell{position:relative;width:2.75rem;height:2.75rem;color:inherit;display:grid;place-items:center}#bell svg{width:1.6rem;height:1.6rem;transform-origin:50% 10%}
 #bell b{position:absolute;top:.1rem;left:55%;min-width:1.3rem;padding:0 .3rem;border-radius:var(--nz-round,0);background:var(--ring);color:var(--nz-on-primary,light-dark(#fff,#08213a));font-size:.8rem;line-height:1.3rem;text-align:center;font-variant-numeric:tabular-nums}
 .ring svg{animation:ring .7s ease-in-out}@keyframes ring{20%{transform:rotate(16deg)}45%{transform:rotate(-13deg)}70%{transform:rotate(8deg)}}@media(prefers-reduced-motion:reduce){.ring svg{animation:none}}
-#list{position:absolute;right:0;top:calc(100% + .3rem);z-index:50;width:min(24rem,calc(100vw - 1.5rem));max-height:min(34rem,75vh);display:flex;flex-direction:column;background:var(--paper);border:var(--nz-border,1px solid var(--edge));border-radius:var(--nz-round,0);box-shadow:var(--nz-shadow,none)}
+#list{color:var(--ink);font-size:1rem;font-weight:400;position:absolute;right:0;top:calc(100% + .3rem);z-index:50;width:min(24rem,calc(100vw - 1.5rem));max-height:min(34rem,75vh);display:flex;flex-direction:column;background:var(--paper);border:var(--nz-border,1px solid var(--edge));border-radius:var(--nz-round,0);box-shadow:var(--nz-shadow,none)}
 header{display:flex;justify-content:space-between;align-items:baseline;padding:.8rem 1rem .5rem}header strong{font-size:1.2rem}header button,footer button{text-decoration:underline;text-underline-offset:.2em;color:var(--soft)}
 ul{list-style:none;margin:0;padding:0;overflow-y:auto}li{border-top:1px solid var(--edge)}li a{display:block;padding:.75rem 1rem .75rem 1.6rem;color:inherit;text-decoration:none;position:relative;overflow-wrap:anywhere}li a[href]:hover{background:color-mix(in srgb,var(--ink) 6%,transparent)}
 li strong{display:block;font-weight:500}li p{margin:0;color:var(--soft);white-space:pre-line}li time{font-size:.875rem;color:var(--soft)}li.new strong{font-weight:700}li.new a:before{content:"";position:absolute;left:.65rem;top:1.25rem;width:.5rem;height:.5rem;border-radius:50%;background:var(--ring)}
@@ -31,6 +32,9 @@ customElements.define("nz-bell", class extends HTMLElement {
     document.addEventListener("click", this.outside)
     this.look = () => { if (!document.hidden) this.load() }
     document.addEventListener("visibilitychange", this.look)
+    // A page tells that it saved something: document.dispatchEvent(new Event("nz-saved"))
+    this.saved = () => setTimeout(async () => { const last = this.state.notes[0]?.id; await this.load(); if (this.state.notes[0]?.id != last) this.ring() }, 300)
+    document.addEventListener("nz-saved", this.saved)
     this.hidden = true
     this.load().then(() => {
       if (!this.isConnected || this.hidden) return
@@ -55,9 +59,10 @@ customElements.define("nz-bell", class extends HTMLElement {
     clearInterval(this.timer)
     document.removeEventListener("click", this.outside)
     document.removeEventListener("visibilitychange", this.look)
+    document.removeEventListener("nz-saved", this.saved)
   }
   // texts: <nz-bell texts='{"News": "ដំណឹង"}'>
-  t(text) { try { return JSON.parse(this.getAttribute("texts") || "{}")[text] || text } catch { return text } }
+  t(text) { try { return JSON.parse(this.getAttribute("texts") || "{}")[text] || TEXTS[this.lang]?.[text] || text } catch { return text } }
   async api(method, path, body) {
     const r = await fetch(API + path, { method, headers: { "Content-Type": "application/json", Accept: "application/json" }, body: body && JSON.stringify(body) })
     if (!r.ok) throw Object.assign(new Error(), { status: r.status })

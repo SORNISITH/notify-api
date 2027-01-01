@@ -137,6 +137,13 @@ func TestNotify(t *testing.T) {
 			Email: func(_ context.Context, to string, n Note) error { mails = append(mails, to+" "+n.Title); return nil }})
 		must(m.Init())
 		defer m.Close()
+		for range 2 {
+			must(m.Send(ctx, "user:quiet", Note{Title: "Saved", Link: "/me", Quiet: true}))
+		}
+		if notes, unread, err := m.List(ctx, "user:quiet"); err != nil || len(notes) != 1 || unread != 1 || len(mails) != 0 {
+			t.Error("quiet: ", notes, mails, err)
+		}
+		live = nil
 
 		for _, wrong := range []Note{{}, {Title: "a", Link: "javascript:alert(1)"}, {Title: "a", Link: "//evil.example"}, {Title: "a", Link: "/\\evil.example"}} {
 			if m.Send(ctx, "user:ann", wrong) == nil {

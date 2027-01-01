@@ -38,6 +38,7 @@ type Note struct {
 	Link      string `json:"link" db:"link,size=500"` // "/shop/orders/12" or "https://..."
 	Read      bool   `json:"read" db:"is_read"`
 	CreatedAt int64  `json:"created_at" db:"created_at,index"`
+	Quiet     bool   `json:"-" db:"-"` // true -> only the bell, and it replaces the last one with the same Title and Link: "Your profile is saved"
 }
 
 // chat [Private]: a Telegram chat that gets the messages of a topic; without Chat the link is not used yet.
@@ -168,9 +169,12 @@ func (m *Module) Send(ctx context.Context, to string, n Note) error {
 	if to == "" || len(to) > 191 || n.Title == "" || !safeLink(n.Link) {
 		return errors.New(`notify-api: the topic and Title are required, Link must start with "/" or "https://"`)
 	}
-	chats, err := m.chats.Find(ctx, "WHERE topic = ? AND chat <> 0", to)
-	if err != nil {
-		return err
+	var chats []chat
+	if !n.Quiet {
+		var err error
+		if chats, err = m.chats.Find(ctx, "WHERE topic = ? AND chat <> 0", to); err != nil {
+			return err
+		}
 	}
 	text := n.Title
 	if n.Text != "" {
@@ -182,6 +186,11 @@ func (m *Module) Send(ctx context.Context, to string, n Note) error {
 	// The bell and Telegram get the message together, or none.
 	if err := dbtable.Tx(ctx, m.config.DB, func(tx *sql.Tx) error {
 		if strings.HasPrefix(to, "user:") {
+			if n.Quiet {
+				if _, err := m.notes.In(tx).Exec(ctx, "DELETE FROM {t} WHERE topic = ? AND title = ? AND link = ?", to, n.Title, n.Link); err != nil {
+					return err
+				}
+			}
 			if err := m.notes.In(tx).Insert(ctx, n); err != nil {
 				return err
 			}
@@ -207,7 +216,7 @@ func (m *Module) Send(ctx context.Context, to string, n Note) error {
 			m.config.Logger.Warn("notify-api: live", "error", err)
 		}
 	}
-	if m.config.Email != nil && (len(chats) == 0 || m.config.Bot == nil) {
+	if m.config.Email != nil && !n.Quiet && (len(chats) == 0 || m.config.Bot == nil) {
 		return m.config.Email(ctx, to, n)
 	}
 	return nil
