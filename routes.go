@@ -14,7 +14,7 @@ var bell []byte
 func (m *Module) mount() {
 	r := m.config.Router.Group(m.config.Prefix)
 	r.GET("/bell.js", func(c *gin.Context) {
-		c.Header("Cache-Control", "no-cache")
+		c.Header("Cache-Control", "max-age=60, stale-while-revalidate=86400") // the old file at once, the new one next time
 		c.Header("X-Content-Type-Options", "nosniff")
 		c.Data(http.StatusOK, "text/javascript; charset=utf-8", bell)
 	})
