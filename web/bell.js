@@ -1,6 +1,8 @@
 // <nz-bell lang="en" label="News"></nz-bell>
 const API = new URL(".", import.meta.url).pathname.replace(/\/$/, "")
-const TEXTS = {"km": {"News": "ដំណឹង", "Mark all as read": "សម្គាល់ថាបានអានទាំងអស់", "Nothing new.": "មិនមានអ្វីថ្មីទេ។", "Stop Telegram": "ឈប់ទទួលតាម Telegram", "Get it on Telegram": "ទទួលតាម Telegram", "No connection, try again.": "គ្មានអ៊ីនធឺណិត សូមព្យាយាមម្ដងទៀត។", "Press Start in Telegram, then you get the news there.": "ចុច Start ក្នុង Telegram បន្ទាប់មកអ្នកនឹងទទួលដំណឹងនៅទីនោះ។"}, "vi": {"News": "Thông báo", "Mark all as read": "Đánh dấu đã đọc tất cả", "Nothing new.": "Không có gì mới.", "Stop Telegram": "Ngừng nhận qua Telegram", "Get it on Telegram": "Nhận qua Telegram", "No connection, try again.": "Không có kết nối, hãy thử lại.", "Press Start in Telegram, then you get the news there.": "Nhấn Start trong Telegram, sau đó bạn nhận thông báo ở đó."}, "zh": {"News": "通知", "Mark all as read": "全部标为已读", "Nothing new.": "没有新通知。", "Stop Telegram": "停止 Telegram 通知", "Get it on Telegram": "在 Telegram 上接收", "No connection, try again.": "没有网络连接，请重试。", "Press Start in Telegram, then you get the news there.": "在 Telegram 中点击 Start，之后即可在那里收到通知。"}}
+const TEXTS = {"km": {"Good news": "ដំណឹងល្អ", "Please look": "សូមពិនិត្យមើល", "Problem": "មានបញ្ហា", "News": "ដំណឹង", "Mark all as read": "សម្គាល់ថាបានអានទាំងអស់", "Nothing new.": "មិនមានអ្វីថ្មីទេ។", "Stop Telegram": "ឈប់ទទួលតាម Telegram", "Get it on Telegram": "ទទួលតាម Telegram", "No connection, try again.": "គ្មានអ៊ីនធឺណិត សូមព្យាយាមម្ដងទៀត។", "Press Start in Telegram, then you get the news there.": "ចុច Start ក្នុង Telegram បន្ទាប់មកអ្នកនឹងទទួលដំណឹងនៅទីនោះ។"}, "vi": {"Good news": "Tin tốt", "Please look": "Cần xem", "Problem": "Có vấn đề", "News": "Thông báo", "Mark all as read": "Đánh dấu đã đọc tất cả", "Nothing new.": "Không có gì mới.", "Stop Telegram": "Ngừng nhận qua Telegram", "Get it on Telegram": "Nhận qua Telegram", "No connection, try again.": "Không có kết nối, hãy thử lại.", "Press Start in Telegram, then you get the news there.": "Nhấn Start trong Telegram, sau đó bạn nhận thông báo ở đó."}, "zh": {"Good news": "好消息", "Please look": "请查看", "Problem": "有问题", "News": "通知", "Mark all as read": "全部标为已读", "Nothing new.": "没有新通知。", "Stop Telegram": "停止 Telegram 通知", "Get it on Telegram": "在 Telegram 上接收", "No connection, try again.": "没有网络连接，请重试。", "Press Start in Telegram, then you get the news there.": "在 Telegram 中点击 Start，之后即可在那里收到通知。"}}
+const SIGNS = { success: "M12 3a9 9 0 1 0 0 18a9 9 0 1 0 0-18M8 12.500l2.700 2.700 5.300-6", warning: "M12 3.500L22 20H2zM12 10v4.500M12 17.300v.1", error: "M12 3a9 9 0 1 0 0 18a9 9 0 1 0 0-18M9 9l6 6M15 9l-6 6" }
+const NAMES = { success: "Good news", warning: "Please look", error: "Problem" }, NEWS = "M12 3a9 9 0 1 0 0 18a9 9 0 1 0 0-18M12 11v5.500M12 7.700v.1"
 const css = `
 :host{--ink:var(--nz-text,light-dark(#222,#dfe3e8));--paper:var(--nz-panel,light-dark(#fff,#1c2025));--soft:var(--nz-muted,light-dark(#636363,#9ba4ae));--edge:var(--nz-line,light-dark(#c8c8c8,#3d444d));--ring:var(--nz-bad,light-dark(#c0392b,#ff8f82));position:relative;display:inline-block;color:var(--ink);font:1rem/1.45 var(--nz-font,Iosevka,"Iosevka Term",ui-monospace,Menlo,Consolas,"Noto Sans Khmer",monospace)}
 *{box-sizing:border-box}[hidden]{display:none!important}button{font:inherit;color:inherit;background:none;border:0;cursor:pointer;padding:0}:focus-visible{outline:.15rem solid;outline-offset:.15rem}
@@ -9,8 +11,8 @@ const css = `
 .ring svg{animation:ring .7s ease-in-out}@keyframes ring{20%{transform:rotate(16deg)}45%{transform:rotate(-13deg)}70%{transform:rotate(8deg)}}@media(prefers-reduced-motion:reduce){.ring svg{animation:none}}
 #list{color:var(--ink);font-size:1rem;font-weight:400;position:absolute;right:0;top:calc(100% + .3rem);z-index:50;width:min(24rem,calc(100vw - 1.5rem));max-height:min(34rem,75vh);display:flex;flex-direction:column;background:var(--paper);border:var(--nz-border,1px solid var(--edge));border-radius:var(--nz-round,0);box-shadow:var(--nz-shadow,none)}
 header{display:flex;justify-content:space-between;align-items:baseline;padding:.8rem 1rem .5rem}header strong{font-size:1.2rem}header button,footer button{text-decoration:underline;text-underline-offset:.2em;color:var(--soft)}
-ul{list-style:none;margin:0;padding:0;overflow-y:auto}li{border-top:1px solid var(--edge)}li a{display:block;padding:.75rem 1rem .75rem 1.6rem;color:inherit;text-decoration:none;position:relative;overflow-wrap:anywhere}li a[href]:hover{background:color-mix(in srgb,var(--ink) 6%,transparent)}
-li strong{display:block;font-weight:500}li p{margin:0;color:var(--soft);white-space:pre-line}li time{font-size:.875rem;color:var(--soft)}li.new strong{font-weight:700}li.new a:before{content:"";position:absolute;left:.65rem;top:1.25rem;width:.5rem;height:.5rem;border-radius:50%;background:var(--ring)}
+ul{list-style:none;margin:0;padding:0;overflow-y:auto}li{border-top:1px solid var(--edge)}li a{display:block;padding:.75rem 1.4rem .75rem 2.9rem;color:inherit;text-decoration:none;position:relative;overflow-wrap:anywhere}li a[href]:hover{background:color-mix(in srgb,var(--ink) 6%,transparent)}
+li strong{display:block;font-weight:500}li p{margin:0;color:var(--soft);white-space:pre-line}li time{font-size:.875rem;color:var(--soft)}li svg{position:absolute;left:.9rem;top:.85rem;width:1.5rem;height:1.5rem;color:var(--tone)}li{--tone:var(--nz-primary,light-dark(#1f5fa8,#7db4f2))}li.success{--tone:var(--nz-good,light-dark(#1a7f37,#5fd080))}li.warning{--tone:var(--nz-warn,light-dark(#a85b00,#f0b45c))}li.error{--tone:var(--nz-bad,light-dark(#c0392b,#ff8f82))}li a{border-left:.25rem solid var(--tone)}li.success strong,li.warning strong,li.error strong{color:var(--tone)}li.new{background:color-mix(in srgb,var(--tone) 10%,transparent)}li.new strong{font-weight:700}li.new a:before{content:"";position:absolute;right:.6rem;top:1.25rem;width:.5rem;height:.5rem;border-radius:50%;background:var(--tone)}
 .empty,footer{padding:.8rem 1rem;margin:0;color:var(--soft)}footer{border-top:1px solid var(--edge)}
 @media(max-width:30rem){#list{position:fixed;inset:auto .75rem .75rem;width:auto}}`
 
@@ -69,10 +71,13 @@ customElements.define("nz-bell", class extends HTMLElement {
     return r.status == 204 ? null : r.json()
   }
   async load() {
-    try { this.state = await this.api("GET", ""); this.hidden = false } catch (error) { if (error.status == 401) this.hidden = true; return }
+    try { this.state = await this.api("GET", ""); this.hidden = false; this.signed(true) } catch (error) { if (error.status == 401) { this.hidden = true; this.signed(false) } return }
     this.show()
   }
   ring() { const b = this.$("#bell"); b.classList.remove("ring"); void b.offsetWidth; b.classList.add("ring") }
+  // The menu of the page hears who is here: document.addEventListener("nz-signed", (e) => e.detail)
+  signed(detail) { this.dispatchEvent(new CustomEvent("nz-signed", { detail, bubbles: true, composed: true })) }
+
   toggle(open) { this.$("#list").hidden = !open; this.$("#bell").setAttribute("aria-expanded", open) }
   show() {
     const { notes, unread, telegram } = this.state, lang = this.lang || undefined
@@ -87,12 +92,16 @@ customElements.define("nz-bell", class extends HTMLElement {
     this.$("#telegram").textContent = this.t(telegram == "connected" ? "Stop Telegram" : "Get it on Telegram")
     this.$("ul").replaceChildren(...notes.map((n) => {
       const li = document.createElement("li"), a = document.createElement("a"), title = document.createElement("strong"), text = document.createElement("p"), time = document.createElement("time")
-      if (!n.read) li.className = "new"
+      if (!n.read) li.classList.add("new")
+      const kind = SIGNS[n.kind] ? n.kind : "", sign = document.createElement("template")
+      if (kind) li.classList.add(kind)
+      sign.innerHTML = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" role="img"><path d="${SIGNS[kind] || NEWS}"/></svg>`
+      sign.content.firstChild.setAttribute("aria-label", this.t(NAMES[kind] || "News"))
       if (n.link) a.href = n.link
       title.textContent = n.title; text.textContent = n.text; text.hidden = !n.text
       time.dateTime = new Date(n.created_at).toISOString()
       time.textContent = new Date(n.created_at).toLocaleString(lang, { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })
-      a.append(title, text, time)
+      a.append(sign.content, title, text, time)
       a.onclick = () => { if (!n.read) this.read(n.id) }
       li.append(a)
       return li

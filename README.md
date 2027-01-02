@@ -51,6 +51,12 @@ err = notify.Send(ctx, "user:"+user.ID, notifyapi.Note{Title: "Your order is rea
 
 ## Custom
 
+Colors of the bell: `notifyapi.Success` green, `Warning` orange, `Failure` red, `""` blue.
+
+```go
+err = notify.Send(ctx, "user:"+id, notifyapi.Note{Title: "Your shop is open", Kind: notifyapi.Success, Link: "/sell"})
+```
+
 ```go
 // news of a repair for a customer without an account
 repairapi.Config{
@@ -93,6 +99,7 @@ themeui.New(themeui.Config{Router: router, Theme: themeui.Nord}).Init() // all U
 - `Send(ctx, to, Note) error`: `to` is `"user:ID"` or your own topic: `"shop"`, `"repair:K7QF-29XM"`
 - `Note{Quiet: true}`: only the bell, and it replaces the last one with the same `Title` and `Link`
 - `document.dispatchEvent(new Event("nz-saved"))`: the bell looks at once
+- `document.addEventListener("nz-signed", (e) => e.detail)`: the bell tells the page if somebody is signed in
 - `TelegramLink(ctx, to) (string, error)`, `Connected(ctx, to) (bool, error)`, `Disconnect(ctx, to) error`
 - `List(ctx, to) ([]Note, unread int, err error)`, `MarkRead(ctx, to, id) error`
 - `Forget(ctx, to) error`, `Clean(ctx, age) (int64, error)`

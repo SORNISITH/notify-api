@@ -19,6 +19,7 @@ import (
 	"net/http"
 	"net/url"
 	"os"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -36,10 +37,18 @@ type Note struct {
 	Title     string `json:"title" db:"title,size=200"`
 	Text      string `json:"text" db:"text,size=2000"`
 	Link      string `json:"link" db:"link,size=500"` // "/shop/orders/12" or "https://..."
+	Kind      string `json:"kind" db:"kind,size=10"`  // Success, Warning, Failure or "" = only news: the color in the bell
 	Read      bool   `json:"read" db:"is_read"`
 	CreatedAt int64  `json:"created_at" db:"created_at,index"`
 	Quiet     bool   `json:"-" db:"-"` // true -> only the bell, and it replaces the last one with the same Title and Link: "Your profile is saved"
 }
+
+// Kinds of a Note.
+const (
+	Success = "success" // green: saved, accepted, paid
+	Warning = "warning" // orange: somebody has to do something
+	Failure = "error"   // red: refused, closed, cancelled
+)
 
 // chat [Private]: a Telegram chat that gets the messages of a topic; without Chat the link is not used yet.
 type chat struct {
@@ -166,6 +175,9 @@ func (m *Module) Close() {
 func (m *Module) Send(ctx context.Context, to string, n Note) error {
 	n.ID, n.To, n.Read, n.CreatedAt = rand.Text(), to, false, time.Now().UnixMilli()
 	n.Title, n.Text = cut(n.Title, 200), cut(n.Text, 2000)
+	if !slices.Contains([]string{"", Success, Warning, Failure}, n.Kind) {
+		return fmt.Errorf("notify-api: unknown Kind %q", n.Kind)
+	}
 	if to == "" || len(to) > 191 || n.Title == "" || !safeLink(n.Link) {
 		return errors.New(`notify-api: the topic and Title are required, Link must start with "/" or "https://"`)
 	}
