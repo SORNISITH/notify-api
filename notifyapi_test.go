@@ -251,7 +251,7 @@ func eachDatabase(t *testing.T, test func(t *testing.T, db *sql.DB, dialect, tab
 			}
 			table := fmt.Sprintf("nz_test_%d", time.Now().UnixNano()%1e10)
 			t.Cleanup(func() {
-				for _, name := range []string{"notes", "chats", "letters"} {
+				for _, name := range []string{"notes", "chats", "letters", "devices"} {
 					if _, err := db.DB.Exec("DROP TABLE IF EXISTS " + table + name); err != nil {
 						t.Error(err)
 					}

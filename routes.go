@@ -23,6 +23,10 @@ func (m *Module) mount() {
 	mine.POST("/read", m.handleRead)
 	mine.POST("/telegram", m.handleConnect)
 	mine.DELETE("/telegram", m.handleDisconnect)
+	if m.pusher != nil {
+		mine.POST("/push", m.handlePush)
+		mine.DELETE("/push", m.handleNoPush)
+	}
 	if m.config.Admin != nil {
 		r.POST("/admin/telegram", m.config.Admin, m.handleTopic)
 	}
@@ -57,10 +61,14 @@ func (m *Module) handleList(c *gin.Context) {
 			telegram = "connected"
 		}
 	}
+	push := ""
+	if m.pusher != nil {
+		push = m.pusher.public()
+	}
 	if m.config.Live != nil {
 		live = m.config.LivePath
 	}
-	c.JSON(http.StatusOK, gin.H{"notes": notes, "unread": unread, "telegram": telegram, "live": live})
+	c.JSON(http.StatusOK, gin.H{"notes": notes, "unread": unread, "telegram": telegram, "live": live, "push": push, "app": m.pusher != nil && m.pusher.fire != nil})
 }
 
 // handleRead [Route]: POST /api/notify/read

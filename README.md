@@ -40,6 +40,8 @@ err = notify.Send(ctx, "user:"+user.ID, notifyapi.Note{Title: "Your order is rea
 | `API` | `string` | `"https://api.telegram.org"` |
 | `Live` | `func(topic, event string, value any) error` | none = the bell looks every minute |
 | `LivePath` | `string` | `"/api/live"` |
+| `PushKey` | `[]byte` | none; 32 secret bytes that never change: button "Notify me on this device" in the bell, messages on the lock screen of browsers and installed web apps; needs a service worker with `push` (`storefront-ui` has it) and https |
+| `Firebase` | `[]byte` | none; JSON of a Firebase service account: the same for an iOS or Android app made with Capacitor and `@capacitor-firebase/messaging`; needs `PushKey` |
 | `Email` | `func(ctx, to string, n Note) error` | none; runs when `to` has no Telegram |
 | `Admin` | `gin.HandlerFunc` | none = no Telegram link for the shop |
 | `Logger` | `*slog.Logger` | `slog.Default()` |
@@ -112,6 +114,7 @@ themeui.New(themeui.Config{Router: router, Theme: themeui.Nord}).Init() // all U
 | `POST` | `/api/notify/read` `{"id": ""}` | `204`; `""` = all |
 | `POST` | `/api/notify/telegram` | `{"link": "https://t.me/..."}` |
 | `DELETE` | `/api/notify/telegram` | `204` |
+| `POST` `DELETE` | `/api/notify/push` `{"endpoint": "", "keys": {}}` or `{"app": "TOKEN"}` | `204`; this device gets messages, or no more; 10 devices for each person |
 | `POST` | `/api/notify/admin/telegram` `{"to": "shop"}` | link for the phone or group of the shop |
 | `GET` | `/api/notify/bell.js` | the bell |
 

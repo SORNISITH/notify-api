@@ -84,6 +84,8 @@ type Config struct {
 	LivePath    string                                             // "/api/live" (default), with Live
 	Email       func(ctx context.Context, to string, n Note) error // jobs.Add(...); runs when "to" has no Telegram chat
 	Admin       gin.HandlerFunc                                    // perms.Require("notify", "manage"); nil -> no Telegram link for the shop
+	PushKey     []byte                                             // 32 secret bytes that never change: messages on the lock screen of browsers and installed web apps; nil -> off. The page needs a service worker, storefront-ui has it
+	Firebase    []byte                                             // JSON file of a Firebase service account: messages to your iOS and Android app, needs PushKey
 	Logger      *slog.Logger                                       // slog.Default() (default)
 }
 
@@ -93,6 +95,8 @@ type Module struct {
 	notes   dbtable.Table[Note]
 	chats   dbtable.Table[chat]
 	letters dbtable.Table[letter]
+	devices dbtable.Table[device]
+	pusher  *pusher // nil -> no messages to devices
 	wake    chan struct{}
 	stop    context.CancelFunc
 	busy    sync.WaitGroup
@@ -125,6 +129,7 @@ func New(config Config) *Module {
 		notes:   dbtable.Table[Note]{DB: config.DB, Dialect: config.Dialect, Name: config.TablePrefix + "notes"},
 		chats:   dbtable.Table[chat]{DB: config.DB, Dialect: config.Dialect, Name: config.TablePrefix + "chats"},
 		letters: dbtable.Table[letter]{DB: config.DB, Dialect: config.Dialect, Name: config.TablePrefix + "letters"},
+		devices: dbtable.Table[device]{DB: config.DB, Dialect: config.Dialect, Name: config.TablePrefix + "devices"},
 	}
 }
 
@@ -139,8 +144,17 @@ func (m *Module) Init() error {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
 	defer cancel()
-	if err := errors.Join(m.notes.Sync(ctx), m.chats.Sync(ctx), m.letters.Sync(ctx)); err != nil {
+	if err := errors.Join(m.notes.Sync(ctx), m.chats.Sync(ctx), m.letters.Sync(ctx), m.devices.Sync(ctx)); err != nil {
 		return fmt.Errorf("notify-api: %w", err)
+	}
+	if c.PushKey != nil {
+		if u, err := url.Parse(c.URL); err != nil || u.Host == "" {
+			return errors.New(`notify-api: URL must be the address of your app with PushKey, "https://app.example.com"`)
+		}
+		var err error
+		if m.pusher, err = newPusher(c); err != nil {
+			return err
+		}
 	}
 	if c.Router != nil {
 		m.mount()
@@ -164,10 +178,10 @@ func (m *Module) Init() error {
 func (m *Module) Close() {
 	if m.stop != nil {
 		m.stop()
-		m.busy.Wait()
-		if m.own {
-			m.config.Bot.Close()
-		}
+	}
+	m.busy.Wait()
+	if m.own {
+		m.config.Bot.Close()
 	}
 }
 
@@ -228,6 +242,9 @@ func (m *Module) Send(ctx context.Context, to string, n Note) error {
 			m.config.Logger.Warn("notify-api: live", "error", err)
 		}
 	}
+	if err := m.push(ctx, n); err != nil {
+		m.config.Logger.Warn("notify-api: devices", "error", err)
+	}
 	if m.config.Email != nil && !n.Quiet && (len(chats) == 0 || m.config.Bot == nil) {
 		return m.config.Email(ctx, to, n)
 	}
@@ -275,11 +292,12 @@ func (m *Module) MarkRead(ctx context.Context, to, id string) error {
 	return err
 }
 
-// Forget [Public]: deletes messages and Telegram chats of a topic, for authapi.Config{OnDelete}.
+// Forget [Public]: deletes messages, devices and Telegram chats of a topic, for authapi.Config{OnDelete}.
 func (m *Module) Forget(ctx context.Context, to string) error {
 	_, a := m.notes.Exec(ctx, "DELETE FROM {t} WHERE topic = ?", to)
 	_, b := m.letters.Exec(ctx, "DELETE FROM {t} WHERE topic = ?", to)
-	return errors.Join(a, b, m.Disconnect(ctx, to))
+	_, d := m.devices.Exec(ctx, "DELETE FROM {t} WHERE topic = ?", to)
+	return errors.Join(a, b, d, m.Disconnect(ctx, to))
 }
 
 // Clean [Public]: deletes old messages; notify.Clean(ctx, 90*24*time.Hour).
