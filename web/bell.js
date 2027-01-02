@@ -7,7 +7,7 @@ const css = `
 :host{--ink:var(--nz-text,light-dark(#222,#dfe3e8));--paper:var(--nz-panel,light-dark(#fff,#1c2025));--soft:var(--nz-muted,light-dark(#636363,#9ba4ae));--edge:var(--nz-line,light-dark(#c8c8c8,#3d444d));--ring:var(--nz-bad,light-dark(#c0392b,#ff8f82));position:relative;display:inline-block;color:var(--ink);font:1rem/1.45 var(--nz-font,Iosevka,"Iosevka Term",ui-monospace,Menlo,Consolas,"Noto Sans Khmer",monospace)}
 *{box-sizing:border-box}[hidden]{display:none!important}button{font:inherit;color:inherit;background:none;border:0;cursor:pointer;padding:0}:focus-visible{outline:.15rem solid;outline-offset:.15rem}
 #bell{position:relative;width:2.75rem;height:2.75rem;color:inherit;display:grid;place-items:center}#bell svg{width:1.6rem;height:1.6rem;transform-origin:50% 10%}
-#bell b{position:absolute;top:.1rem;left:55%;min-width:1.3rem;padding:0 .3rem;border-radius:var(--nz-round,0);background:var(--ring);color:var(--nz-on-primary,light-dark(#fff,#08213a));font-size:.8rem;line-height:1.3rem;text-align:center;font-variant-numeric:tabular-nums}
+#bell b{position:absolute;top:.1rem;right:0;min-width:1.3rem;padding:0 .3rem;border-radius:var(--nz-round,0);background:var(--ring);color:var(--nz-on-primary,light-dark(#fff,#08213a));font-size:.8rem;line-height:1.3rem;text-align:center;font-variant-numeric:tabular-nums}
 .ring svg{animation:ring .7s ease-in-out}@keyframes ring{20%{transform:rotate(16deg)}45%{transform:rotate(-13deg)}70%{transform:rotate(8deg)}}@media(prefers-reduced-motion:reduce){.ring svg{animation:none}}
 #list{color:var(--ink);font-size:1rem;font-weight:400;position:absolute;right:0;top:calc(100% + .3rem);z-index:50;width:min(24rem,calc(100vw - 1.5rem));max-height:min(34rem,75vh);display:flex;flex-direction:column;background:var(--paper);border:var(--nz-border,1px solid var(--edge));border-radius:var(--nz-round,0);box-shadow:var(--nz-shadow,none)}
 header{display:flex;justify-content:space-between;align-items:baseline;padding:.8rem 1rem .5rem}header strong{font-size:1.2rem}header button,footer button{text-decoration:underline;text-underline-offset:.2em;color:var(--soft)}
@@ -38,7 +38,9 @@ customElements.define("nz-bell", class extends HTMLElement {
     // A page tells that it saved something: document.dispatchEvent(new Event("nz-saved"))
     this.saved = () => setTimeout(async () => { const last = this.state.notes[0]?.id; await this.load(); if (this.state.notes[0]?.id != last) this.ring() }, 300)
     document.addEventListener("nz-saved", this.saved)
-    this.hidden = true
+    // A page that has a bell inside <nz-bell> shows it from the start, the last number stays until the new one is here.
+    this.hidden = !this.firstElementChild
+    if (!this.hidden) try { this.state.unread = +localStorage.nzNews || 0; this.show() } catch {}
     this.load().then(() => {
       if (!this.isConnected || this.hidden) return
       if (!this.state.live) { this.timer = setInterval(this.look, 60000); return }
@@ -72,7 +74,7 @@ customElements.define("nz-bell", class extends HTMLElement {
     return r.status == 204 ? null : r.json()
   }
   async load() {
-    try { this.state = await this.api("GET", ""); this.hidden = false; this.signed(true); this.device() } catch (error) { if (error.status == 401) { this.hidden = true; this.signed(false); this.forget() } return }
+    try { this.state = await this.api("GET", ""); this.hidden = false; this.signed(true); this.device(); try { localStorage.nzNews = this.state.unread } catch {} } catch (error) { if (error.status == 401) { this.hidden = true; this.signed(false); this.forget() } return }
     this.show()
   }
   ring() { const b = this.$("#bell"); b.classList.remove("ring"); void b.offsetWidth; b.classList.add("ring") }
@@ -147,6 +149,7 @@ customElements.define("nz-bell", class extends HTMLElement {
   // forget: nobody is signed in, so this device shows nothing any more.
   async forget() {
     try {
+      delete localStorage.nzNews
       if (!localStorage.nzPush) return
       delete localStorage.nzPush
       if (this.native) await this.native.deleteToken()
